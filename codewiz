@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+
+import tkinter as tk
+from tkinter import font
+import os
+import subprocess
+
+class ProjectLauncher:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("CODEWIZ")
+        
+        # Set window properties
+        self.root.configure(bg='black')
+        
+        # Better window hints for i3
+        self.root.attributes('-type', 'dialog')
+        
+        # Set window size first
+        window_width = 650
+        window_height = 500
+        
+        # Get the active monitor geometry using xrandr
+        try:
+            # Get mouse position to determine active monitor
+            mouse_output = subprocess.check_output(['xdotool', 'getmouselocation', '--shell']).decode()
+            mouse_x = int([line for line in mouse_output.split('\n') if line.startswith('X=')][0].split('=')[1])
+            mouse_y = int([line for line in mouse_output.split('\n') if line.startswith('Y=')][0].split('=')[1])
+            
+            # Get monitor info
+            xrandr_output = subprocess.check_output(['xrandr']).decode()
+            
+            # Find which monitor contains the mouse
+            monitor_x = 0
+            monitor_y = 0
+            monitor_width = 1920
+            monitor_height = 1080
+            
+            for line in xrandr_output.split('\n'):
+                if ' connected' in line and 'primary' not in line.lower():
+                    parts = line.split()
+                    for part in parts:
+                        if 'x' in part and '+' in part:
+                            # Format: WIDTHxHEIGHT+X+Y
+                            geometry = part.split('+')
+                            if len(geometry) >= 3:
+                                res = geometry[0].split('x')
+                                mon_w = int(res[0])
+                                mon_h = int(res[1])
+                                mon_x = int(geometry[1])
+                                mon_y = int(geometry[2])
+                                
+                                # Check if mouse is in this monitor
+                                if (mon_x <= mouse_x < mon_x + mon_w and 
+                                    mon_y <= mouse_y < mon_y + mon_h):
+                                    monitor_x = mon_x
+                                    monitor_y = mon_y
+                                    monitor_width = mon_w
+                                    monitor_height = mon_h
+                                    break
+            
+            # Center on the active monitor
+            x = monitor_x + (monitor_width - window_width) // 2
+            y = monitor_y + (monitor_height - window_height) // 2
+            
+        except Exception as e:
+            print(f"Error detecting monitor: {e}")
+            # Fallback to screen center
+            screen_width = root.winfo_screenwidth()
+            screen_height = root.winfo_screenheight()
+            x = (screen_width - window_width) // 2
+            y = (screen_height - window_height) // 2
+        
+        self.root.geometry(f'{window_width}x{window_height}+{x}+{y}')
+        
+        # ASCII Art Header
+        ascii_art = """
+    ╔═════════════════════════════════════════════════════╗
+    ║                                                     ║
+    ║     ▄████▄   ▒█████  ▓█████▄ ▓█████                 ║
+    ║    ▒██▀ ▀█  ▒██▒  ██▒▒██▀ ██▌▓█   ▀                 ║
+    ║    ▒▓█    ▄ ▒██░  ██▒░██   █▌▒███                   ║
+    ║    ▒▓▓▄ ▄██▒▒██   ██░░▓█▄   ▌▒▓█  ▄                 ║
+    ║    ▒ ▓███▀ ░░ ████▓▒░░▒████▓ ░▒████▒                ║
+    ║    ░ ░▒ ▒  ░░ ▒░▒░▒░  ▒▒▓  ▒ ░░ ▒░ ░                ║
+    ║                                                     ║
+    ║    ██╗    ██╗██╗███████╗ █████╗ ██████╗ ██████╗     ║
+    ║    ██║    ██║██║╚══███╔╝██╔══██╗██╔══██╗██╔══██╗    ║
+    ║    ██║ █╗ ██║██║  ███╔╝ ███████║██████╔╝██║  ██║    ║
+    ║    ██║███╗██║██║ ███╔╝  ██╔══██║██╔══██╗██║  ██║    ║
+    ║    ╚███╔███╔╝██║███████╗██║  ██║██║  ██║██████╔╝    ║
+    ║     ╚══╝╚══╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝     ║
+    ║                                                     ║
+    ╚═════════════════════════════════════════════════════╝
+              >>> SELECT A PROJECT <
+"""
+        
+        # Create ASCII art label
+        ascii_label = tk.Label(
+            root,
+            text=ascii_art,
+            bg='black',
+            fg='#00FF00',
+            font=('Courier', 8, 'bold'),
+            justify=tk.LEFT
+        )
+        ascii_label.pack(pady=(5, 5))
+        
+        # Create frame for listbox and scrollbar
+        frame = tk.Frame(root, bg='black')
+        frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=10)
+        
+        # Create scrollbar
+        scrollbar = tk.Scrollbar(frame, bg='black', troughcolor='black')
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        
+        # Create listbox with DOS styling
+        self.listbox = tk.Listbox(
+            frame,
+            bg='black',
+            fg='#00FF00',
+            selectbackground='#00FF00',
+            selectforeground='black',
+            font=('Courier', 12),
+            relief=tk.FLAT,
+            borderwidth=2,
+            highlightthickness=2,
+            highlightbackground='#00FF00',
+            highlightcolor='#00FF00',
+            yscrollcommand=scrollbar.set,
+            cursor='hand2'
+        )
+        self.listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.config(command=self.listbox.yview)
+        
+        # Load projects
+        self.load_projects()
+        
+        # Bind events
+        self.listbox.bind('<Double-Button-1>', self.open_project)
+        self.listbox.bind('<Return>', self.open_project)
+        self.root.bind('<Escape>', lambda e: self.root.destroy())
+        
+        # Status/Instructions bar at bottom
+        footer = tk.Label(
+            root,
+            text="[ENTER] Open  [ESC] Exit  [↑↓] Navigate",
+            bg='black',
+            fg='#00FF00',
+            font=('Courier', 9),
+            borderwidth=2,
+            relief=tk.GROOVE
+        )
+        footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(5, 10), padx=20)
+        
+        # Focus on listbox
+        self.listbox.focus_set()
+        if self.listbox.size() > 0:
+            self.listbox.selection_set(0)
+    
+    def load_projects(self):
+        # Use absolute path with home directory
+        home = os.path.expanduser('~')
+        projects_dir = os.path.join(home, 'projects')
+        self.projects_dir = projects_dir  # Store for later use
+        
+        try:
+            if os.path.exists(projects_dir):
+                items = sorted(os.listdir(projects_dir))
+                for item in items:
+                    full_path = os.path.join(projects_dir, item)
+                    if os.path.isdir(full_path):
+                        self.listbox.insert(tk.END, f"  ▸ {item}")
+            else:
+                self.listbox.insert(tk.END, f"  ERROR: {projects_dir} not found")
+        except Exception as e:
+            self.listbox.insert(tk.END, f"  ERROR: {str(e)}")
+    
+    def open_project(self, event=None):
+        selection = self.listbox.curselection()
+        if selection:
+            selected_text = self.listbox.get(selection[0])
+            # Remove the arrow and spaces
+            project_name = selected_text.replace('▸', '').strip()
+            project_path = os.path.join(self.projects_dir, project_name)
+            
+            print(f"Opening: {project_path}")  # Debug print
+            
+            try:
+                # Open the folder in Code OSS
+                subprocess.Popen(['code', project_path])
+                self.root.destroy()
+            except Exception as e:
+                print(f"Error opening project: {e}")
+
+if __name__ == '__main__':
+    root = tk.Tk()
+    app = ProjectLauncher(root)
+    root.mainloop()
